@@ -36,6 +36,19 @@ COLOR = {
 MINUS = "−"
 DAGGER = "†"
 
+# ---------- 语言 ----------
+# 默认英文：英文版论文用 figures/*.pdf。--lang zh 时把图中的文字换成中文、
+# 改用中文字体，输出到 *_zh.pdf，供 main-zh.tex 使用。默认语言下 t() 原样
+# 返回英文，因此英文版图形逐字节不变。
+LANG = "en"
+ZH_FONTS = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
+
+
+def t(en, zh):
+    """按当前语言返回标签文本。"""
+    return zh if LANG == "zh" else en
+
+
 plt.rcParams.update({
     "font.family": "sans-serif",
     "font.sans-serif": ["Segoe UI", "DejaVu Sans"],
@@ -263,12 +276,12 @@ def figure_finer(scores, diffs, out, preview):
 
     # (a) 测试准确率
     ax = fig.add_subplot(gs[0, 0])
-    conds = [("baseline", "Baseline", "baseline"),
+    conds = [("baseline", t("Baseline", "基线"), "baseline"),
              ("ace", "ACE", "ace"),
-             ("ace_no_reflection", f"No\nrefl.{DAGGER}", "ace"),
-             ("ace_rewrite", "Whole\nrewrite", "ace"),
+             ("ace_no_reflection", t(f"No\nrefl.{DAGGER}", f"无\n反思{DAGGER}"), "ace"),
+             ("ace_rewrite", t("Whole\nrewrite", "整体\n重写"), "ace"),
              ("mce", "MCE", "mce"),
-             ("mce_fixed_skill", "Fixed\nskill", "mce")]
+             ("mce_fixed_skill", t("Fixed\nskill", "固定\n技能"), "mce")]
     xs = [0, 1.15, 2.15, 3.15, 4.3, 5.3]  # 按方法族分组留空
     ax.set_xlim(-0.6, 5.9)
     ax.set_ylim(0, 80)
@@ -281,16 +294,17 @@ def figure_finer(scores, diffs, out, preview):
                 color=INK_PRIMARY, fontsize=7)
     ax.set_xticks(xs)
     ax.set_xticklabels([c[1] for c in conds], color=INK_SECONDARY)
-    ax.set_title("(a) Test accuracy, 100 items", loc="left", color=INK_PRIMARY, pad=6)
+    ax.set_title(t("(a) Test accuracy, 100 items", "(a) 测试准确率（100 条）"),
+                 loc="left", color=INK_PRIMARY, pad=6)
 
     # (b) 配对差值与 95% 区间
     bx = fig.add_subplot(gs[0, 1])
-    rows = [("ace-baseline", f"ACE {MINUS} Baseline", "ace"),
-            ("mce-baseline", f"MCE {MINUS} Baseline", "mce"),
+    rows = [("ace-baseline", f"ACE {MINUS} {t('Baseline', '基线')}", "ace"),
+            ("mce-baseline", f"MCE {MINUS} {t('Baseline', '基线')}", "mce"),
             None,
-            ("ace_no_reflection-ace", f"No reflection{DAGGER} {MINUS} ACE", "ace"),
-            ("ace_rewrite-ace", f"Whole rewrite {MINUS} ACE", "ace"),
-            ("mce_fixed_skill-mce", f"Fixed skill {MINUS} MCE", "mce")]
+            ("ace_no_reflection-ace", f"{t('No reflection', '无反思')}{DAGGER} {MINUS} ACE", "ace"),
+            ("ace_rewrite-ace", f"{t('Whole rewrite', '整体重写')} {MINUS} ACE", "ace"),
+            ("mce_fixed_skill-mce", f"{t('Fixed skill', '固定技能')} {MINUS} MCE", "mce")]
     ys = [4.6, 3.8, None, 2.0, 1.2, 0.4]
     bx.set_xlim(-16, 42)
     bx.set_ylim(-0.1, 5.4)
@@ -309,7 +323,8 @@ def figure_finer(scores, diffs, out, preview):
                     solid_capstyle="round", zorder=2)
         bx.plot([d], [y], marker="o", markersize=5, color=COLOR[fam],
                 markeredgecolor=SURFACE, markeredgewidth=1.0, zorder=3)
-        text = "0 (identical)" if (d, lo, hi) == (0, 0, 0) else f"{fmt_signed(d)}  {fmt_ci(lo, hi)}"
+        text = t("0 (identical)", "0（完全相同）") if (d, lo, hi) == (0, 0, 0) \
+            else f"{fmt_signed(d)}  {fmt_ci(lo, hi)}"
         # 数值列放在坐标区右侧（轴坐标 x>1），与图形区完全分开
         bx.text(1.03, y, text, transform=bx.get_yaxis_transform(), ha="left", va="center",
                 color=INK_SECONDARY, fontsize=6.8, clip_on=False)
@@ -318,16 +333,19 @@ def figure_finer(scores, diffs, out, preview):
     bx.set_yticks(label_y)
     bx.set_yticklabels(labels, color=INK_SECONDARY)
     trans = bx.get_yaxis_transform()
-    bx.text(1.03, 5.05, "Δ  [95% CI]", transform=trans, ha="left", va="bottom",
+    bx.text(1.03, 5.05, t("Δ  [95% CI]", "Δ  [95% 区间]"), transform=trans, ha="left", va="bottom",
             color=INK_MUTED, fontsize=6.8, clip_on=False)
-    bx.text(0.0, 5.05, "vs. baseline", transform=trans, ha="left", va="bottom",
+    bx.text(0.0, 5.05, t("vs. baseline", "对基线"), transform=trans, ha="left", va="bottom",
             color=INK_MUTED, fontsize=6.8)
-    bx.text(0.0, 2.45, "ablation vs. complete system", transform=trans, ha="left",
+    bx.text(0.0, 2.45, t("ablation vs. complete system", "消融对完整系统"), transform=trans, ha="left",
             va="bottom", color=INK_MUTED, fontsize=6.8)
-    bx.set_title("(b) Paired difference, 95% bootstrap CI", loc="left", color=INK_PRIMARY, pad=8)
+    bx.set_title(t("(b) Paired difference, 95% bootstrap CI",
+                   "(b) 配对差异，95% bootstrap 区间"),
+                 loc="left", color=INK_PRIMARY, pad=8)
 
     handles, names = legend_handles(["baseline", "ace", "mce"],
-                                    ["Baseline", "ACE family", "MCE family"])
+                                    [t("Baseline", "基线"), t("ACE family", "ACE 族"),
+                                     t("MCE family", "MCE 族")])
     fig.legend(handles, names, loc="upper left", bbox_to_anchor=(0.045, 1.0), ncol=3,
                frameon=False, handletextpad=0.3, columnspacing=1.2, labelcolor=INK_SECONDARY)
     save(fig, "finer_results", out, preview)
@@ -338,11 +356,16 @@ def figure_appworld(tgc, sgc, timeouts, out, preview):
     fig, axes = plt.subplots(1, 3, figsize=(7.0, 2.0),
                              gridspec_kw=dict(wspace=0.28, left=0.045, right=0.99,
                                               top=0.77, bottom=0.14))
-    groups = [("test_normal", "Normal"), ("test_challenge", "Challenge"), ("combined", "Combined")]
+    groups = [("test_normal", t("Normal", "正常")),
+              ("test_challenge", t("Challenge", "挑战")),
+              ("combined", t("Combined", "合计"))]
     methods = ["baseline", "ace", "mce"]
-    panels = [(tgc, "(a) Task goal completion (TGC)", [0, 10, 20, 30, 40], "%"),
-              (sgc, "(b) Scenario goal completion (SGC)", [0, 10, 20, 30, 40], "%"),
-              (timeouts, "(c) Tasks hitting the 40-step cap", [0, 10, 20, 30, 40, 50], "")]
+    panels = [(tgc, t("(a) Task goal completion (TGC)", "(a) 任务级完成率（TGC）"),
+               [0, 10, 20, 30, 40], "%"),
+              (sgc, t("(b) Scenario goal completion (SGC)", "(b) 场景级完成率（SGC）"),
+               [0, 10, 20, 30, 40], "%"),
+              (timeouts, t("(c) Tasks hitting the 40-step cap", "(c) 触及 40 步上限的任务数"),
+               [0, 10, 20, 30, 40, 50], "")]
     width, step = 0.24, 0.27
     for ax, (data, title, ticks, unit) in zip(axes, panels):
         ax.set_xlim(-0.55, len(groups) - 0.45)
@@ -364,11 +387,11 @@ def figure_appworld(tgc, sgc, timeouts, out, preview):
         ax.set_xticks(range(len(groups)))
         labels = [g[1] for g in groups]
         if data is timeouts:
-            labels[-1] = "Total"
+            labels[-1] = t("Total", "总计")
         ax.set_xticklabels(labels, color=INK_SECONDARY)
         ax.set_title(title, loc="left", color=INK_PRIMARY, pad=6)
 
-    handles, names = legend_handles(methods, ["Baseline (ReAct)", "ACE", "MCE"])
+    handles, names = legend_handles(methods, [t("Baseline (ReAct)", "基线（ReAct）"), "ACE", "MCE"])
     fig.legend(handles, names, loc="upper left", bbox_to_anchor=(0.035, 1.0), ncol=3,
                frameon=False, handletextpad=0.3, columnspacing=1.2, labelcolor=INK_SECONDARY)
     save(fig, "appworld_results", out, preview)
@@ -383,12 +406,15 @@ def figure_rv(diffs, out, preview):
     from matplotlib.transforms import blended_transform_factory
 
     groups = [
-        ("Registered hypotheses", [(("ace", "rv_ace"), "H1: vs ACE"),
-                                   (("rv_random", "rv_ace"), "H2: vs matched random")]),
-        (f"Ablations: RV-ACE {MINUS} arm without", [(("rv_no_regression", "rv_ace"), "Regression check"),
-                                                     (("rv_no_retry", "rv_ace"), "Curator retry"),
-                                                     (("rv_no_filter", "rv_ace"), "Anti-memorisation filter")]),
-        ("Context", [(("mce", "rv_ace"), "vs MCE")]),
+        (t("Registered hypotheses", "登记假设"),
+         [(("ace", "rv_ace"), t("H1: vs ACE", "H1：对 ACE")),
+          (("rv_random", "rv_ace"), t("H2: vs matched random", "H2：对同率随机"))]),
+        (t(f"Ablations: RV-ACE {MINUS} arm without", f"消融：RV-ACE {MINUS} 去掉该组件的臂"),
+         [(("rv_no_regression", "rv_ace"), t("Regression check", "回归检查")),
+          (("rv_no_retry", "rv_ace"), t("Curator retry", "整理器重试")),
+          (("rv_no_filter", "rv_ace"), t("Anti-memorisation filter", "反记忆过滤"))]),
+        (t("Context", "背景"),
+         [(("mce", "rv_ace"), t("vs MCE", "对 MCE"))]),
     ]
     # 自上而下排布：组内行距 1，组间多留 0.6 给组标题
     rows, headers, y = [], [], 0.0
@@ -403,9 +429,9 @@ def figure_rv(diffs, out, preview):
     fig, axes = plt.subplots(1, 3, figsize=(7.0, 2.3), sharey=True,
                              gridspec_kw=dict(wspace=0.10, left=0.215, right=0.985,
                                               top=0.86, bottom=0.14))
-    panels = [("test", "(a) Official test, 100 items"),
-              ("test_ext", "(b) test_ext, 187 items"),
-              ("combined", "(c) Pooled, 287 items")]
+    panels = [("test", t("(a) Official test, 100 items", "(a) 官方测试，100 条")),
+              ("test_ext", t("(b) test_ext, 187 items", "(b) test_ext，187 条")),
+              ("combined", t("(c) Pooled, 287 items", "(c) 合并，287 条"))]
     color = COLOR["rv_ace"]
     for ax, (split, title) in zip(axes, panels):
         ax.set_xlim(-12, 12)
@@ -433,6 +459,8 @@ def figure_rv(diffs, out, preview):
 
 
 def save(fig, name, out, preview):
+    if LANG == "zh":
+        name += "_zh"
     fig.savefig(os.path.join(out, name + ".pdf"))
     if preview:
         fig.savefig(os.path.join(preview, name + ".png"), dpi=300)
@@ -440,11 +468,17 @@ def save(fig, name, out, preview):
 
 
 def main():
+    global LANG
     p = argparse.ArgumentParser()
     p.add_argument("--results", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--preview")
+    p.add_argument("--lang", choices=["en", "zh"], default="en",
+                   help="en（默认）输出 figures/*.pdf；zh 输出 *_zh.pdf 供中文版论文使用")
     a = p.parse_args()
+    LANG = a.lang
+    if LANG == "zh":
+        plt.rcParams["font.sans-serif"] = ZH_FONTS
     os.makedirs(a.out, exist_ok=True)
     if a.preview:
         os.makedirs(a.preview, exist_ok=True)

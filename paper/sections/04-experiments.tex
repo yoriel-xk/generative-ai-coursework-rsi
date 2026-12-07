@@ -295,7 +295,7 @@ In \texttt{ace\_no\_reflection} the pipeline is cut to two roles: the curator
 reads the solver's failure trajectory and the gold answer directly and writes
 rules without an intervening reflection stage.
 
-\emph{How the 66.0 was obtained.} This score requires a disclosure before it can
+\paragraph{How the 66.0 was obtained} This score requires a disclosure before it can
 be interpreted. On two of the 100 test items the solver, conditioned on the
 no-reflection playbook, generated repetitive output until the token limit and
 returned no parseable answer, so the original run has 98 scored items and no
@@ -363,7 +363,7 @@ collapse costs accuracy measurably once enough items are scored
 the score-level result as supported but exploratory, and return to the power
 problem below.
 
-\paragraph{Ablation 3: freezing the meta-level skill.}
+\paragraph{Ablation 3: a frozen meta-level skill}
 In \texttt{mce\_fixed\_skill} the meta-agent writes \texttt{SKILL.md} in round~1
 as usual, and round~2 reuses it instead of asking the meta-agent for a revision.
 Because the protocol runs two iterations, this ablation removes exactly one
@@ -400,7 +400,7 @@ global rewrite, as described in \S\ref{sec:mce}.
 Two limitations bound what these ablations can support, and we state them rather
 than leaving them implicit.
 
-\emph{All three conditions were run on FiNER only.} FiNER is single-turn
+\paragraph{All three conditions were run on FiNER only} FiNER is single-turn
 classification, which by design measures knowledge injection rather than
 transfer. The transfer mechanism proposed in \S\ref{sec:discussion}---that
 abstracted procedural rules survive to unseen applications while
@@ -414,7 +414,7 @@ AppWorld is byte-identical to its round-1 skill, a fixed-skill arm would receive
 exactly the same inputs at every step and, under deterministic decoding,
 reproduce complete MCE. For the other two conditions the gap is real.
 
-\emph{The FiNER ablations are underpowered.} With one hundred items and a
+\paragraph{The FiNER ablations are underpowered} With one hundred items and a
 baseline near 60\%, the standard error of a difference is roughly seven
 percentage points. Detecting a 6 pp effect with 80\% power would require about
 1{,}000 items per arm, and detecting a 3 pp effect about 4{,}000. Both intervals

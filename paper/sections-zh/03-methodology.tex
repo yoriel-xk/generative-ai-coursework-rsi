@@ -1,0 +1,331 @@
+\section{方法}
+\label{sec:method}
+
+\subsection{问题设定}
+
+设 $\mathcal{T}$ 是从未知分布 $\mathcal{D}$ 中抽取的一个任务，$M$ 是一个冻结的
+语言模型，$h$ 表示一个 harness：系统提示词、可用技能集合、工具接口与执行流程。
+一个回合产生一条轨迹
+\begin{equation}
+  \tau \;=\; M(h, \mathcal{T}), \qquad r(\tau) \in [0,1],
+\end{equation}
+其中 $r$ 由基准自带的检查器算出，而不是由学习得到的评判器给出。harness 演化在
+固定推理预算的约束下，寻找在 $\mathcal{D}$ 上期望回报最大的 $h^\ast$，而 $M$
+始终不被修改。
+
+回报外在于模型，这正是回路有意义的原因。基于检查器的回报无法被求解器用话术绕开，
+而 LLM 充当评判的回报可以；在 FiNER 上检查器是对金标签的精确字符串匹配，在
+AppWorld 上是基准自带的单元测试。图~\ref{fig:loop} 给出了由此得到的回路，以及
+本文所比较的方法唯一不同的那个环节。
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+    font=\footnotesize,
+    >={Stealth[length=1.8mm,width=1.3mm]},
+    stage/.style={draw=black!55, rounded corners=2pt, fill=black!4,
+                  align=center, text width=4.6cm, inner sep=3.6pt,
+                  minimum height=1.3cm},
+    arr/.style={->, draw=black!60, line width=0.5pt},
+    lbl/.style={font=\scriptsize, inner sep=1.8pt, fill=white},
+  ]
+
+  %% 五个阶段构成闭环：规则册 → 求解器 → 检查器 → 反思器 → 更新规则 → 规则册
+  \node[stage] (P) at (-5.6,0)
+    {\textbf{规则册} $P$\\[-1pt]{\scriptsize 纯文本，任务开始时注入；$|P|\le 12{,}000$~B}};
+  \node[stage] (S) at (0,0)
+    {\textbf{求解器}\\{\scriptsize harness $h=(\text{提示词}, \text{工具}, P)$；每回合一个任务}};
+  \node[stage] (C) at (5.6,0)
+    {\textbf{检查器}（外部）\\{\scriptsize FiNER：精确匹配；AppWorld：单元测试}};
+  \node[stage] (R) at (5.6,-2.5)
+    {\textbf{反思器}\\{\scriptsize 每次失败提炼一条原子、可复用的规则}};
+  \node[stage] (U) at (0,-2.5)
+    {\textbf{更新规则}\\[-1pt]{\scriptsize ACE：$P'=P\oplus\Delta$ \quad MCE：$P'=f(D_{\text{train}})$}};
+
+  \draw[arr] (P) -- (S) node[lbl,midway] {注入};
+  \draw[arr] (S) -- (C) node[lbl,midway] {$\tau$、$r(\tau)$};
+  \draw[arr] (C) -- (R) node[lbl,midway,right] {$r(\tau)$};
+  \draw[arr] (R) -- (U) node[lbl,midway] {经验条目};
+  \draw[arr] (U.south west) -- (P.south)
+    node[lbl,midway,below] {$P'$};
+
+  %% 冻结范围：模型权重、解码、预算都不动
+  \node[draw=black!35, dashed, rounded corners=3pt, fit=(P)(S)(C)(R)(U),
+        inner sep=7pt,
+        label={[font=\scriptsize, fill=white, inner sep=1.5pt]above:
+               冻结：权重、解码方式与知识预算都不更新}] {};
+\end{tikzpicture}
+\caption{本文所比较的所有系统共享的 harness 演化回路。冻结的模型在 harness $h$
+下求解每个任务；$h$ 由提示词、工具接口与在任务开始时注入的纯文本产物 $P$ 组成。
+基准自带的检查器返回 $r(\tau)\in[0,1]$；反思器把失败提炼成原子经验条目，更新规则
+把它们合并进 $P$。只有 $P$ 会变，任何环节都不读取测试条目。两族方法只在更新规则
+上不同：ACE 把每条经验作为增量 delta 归档，并让早先的条目继续存活；MCE 则在每一
+轮从训练集整体重新生成产物，对丢弃掉的内容不留任何记忆。RV-ACE 保留 ACE 的更新
+规则，并在更新与提交之间插入一道校验闸门（图~\ref{fig:gate}）。}
+\label{fig:loop}
+\end{figure*}
+
+\subsection{受控基础配置}
+
+为使比较可解释，所有系统共享以下配置。
+
+\begin{itemize}
+  \item \textbf{模型。} Qwen3-14B \cite{yang2025qwen3}，在本机以 BF16 运行，
+        上下文窗口 40K token。
+  \item \textbf{解码。} 贪心，$\text{temperature}=0$，关闭思考模式。这排除了
+        采样波动这一混杂因素：同一 harness 在同一任务上运行两次得到同一条轨迹，
+        因此系统之间观测到的任何差异都可归因于 harness，而不是归因于某次采样。
+  \item \textbf{知识预算。} 外部知识库硬上限 12{,}000 字节。没有这个上限，方法
+        可以靠加长上下文而不是靠更好的组织来换取准确率，比较就变成了衡量花钱
+        多少，而不是衡量学到了什么。
+\end{itemize}
+
+12{,}000 字节的上限在实践中是起作用的：ACE 冻结的 FiNER 规则册为 10{,}882 字节，
+占上限的 91\%；\S\ref{sec:ablation} 的无反思变体达到 11{,}968 字节，占 99.7\%。
+可见这个上限不是形式上的摆设，而是对两种方法能保留多少内容的有效约束。
+
+\subsection{基线}
+\label{sec:baseline}
+
+一个在\emph{空}知识库上作答的单角色求解器。它使用基准官方的任务提示词，直接求解
+每个任务。基线有两个用途：它为全文报告的百分点增益提供参照，并衡量这个任务究竟
+留有多少提升空间。第二个用途比它看上去更重要：如果一个任务的基线已经接近或超过
+85\%，它对于 harness 演化研究就没有区分力，因为几乎没有余量留给累积知识去补充。
+反过来，基线接近地板，意味着任何一份哪怕只是补上了缺失领域词汇的产物都能带来大幅
+增益，无论这份产物组织得好不好。正因如此，我们显著地报告基线得分。
+
+\subsection{ACE：增量式规则册演化}
+\label{sec:ace}
+
+ACE \cite{zhang2025ace} 区分三个角色。
+
+\begin{enumerate}
+  \item \textbf{求解器}在当前规则册的条件下执行任务。
+  \item \textbf{反思器}读取由此产生的轨迹与回报，提炼出\emph{原子}经验：每次失败
+        对应一条行为规则，并把这条规则表述成可以在产生它的回合之外复用。原子化
+        是刻意的。写成“当这次调用返回 null 时，在索引前加保护”的规则绑定在某一个
+        调用点上；写成“在把返回值用于索引之前先校验它”的规则则不然，而正是后者
+        能够经受迁移。
+  \item \textbf{整理器}把每条经验以增量 delta 的形式并入规则册，归到相应的策略
+        小节，并与已有条目比对以避免重复。
+\end{enumerate}
+
+其定义性特征是：规则册从不被整体重写。早先的条目除非被明确否定，否则一直存在；
+这正是 ACE 针对简洁性偏置与上下文坍塌提出的机制——一条从未被概括的规则，不会因为
+概括而消失。
+
+实验用到两种运行模式，这一区别对结果的解读很重要。
+
+\begin{itemize}
+  \item \textbf{仅新增}（ADD-only，用于 AppWorld，遵循 ACE 官方协议）：整理器只能
+        追加。这是保守的变体，也是最干净地隔离“累积”本身价值的变体，因为任何条目
+        都不会被悄悄替换。
+  \item \textbf{增/改/删}（add/update/remove，用于 FiNER）：整理器也可以修订或
+        删除已有条目。这使规则册能够自我纠正并维持在上限之内，但同时重新引入了
+        重写通路以及随之而来的风险。
+\end{itemize}
+
+两个基准使用了不同模式，这是各自原协议的属性，而不是为了本次比较所做的选择；我们
+把它视为一个混杂因素，并在 \S\ref{sec:ablation} 回到这个问题。
+
+\subsection{MCE：元层上下文工程}
+\label{sec:mce}
+
+MCE 是围绕三个逻辑角色（求解器、基础智能体、元智能体）的两层循环。
+
+\begin{enumerate}
+  \item \textbf{内层}批量遍历整个训练轨迹集，把规则库整体重写一遍。
+  \item \textbf{外层}（元智能体）修改支配内层如何重写的上下文工程提示词
+        \texttt{SKILL.md}。
+\end{enumerate}
+
+两层都不做累积；两者都看整个训练集并产出一份新的产物。由此有两个后果。产物可以
+内部自洽，因为一次遍历就能清掉增量累积可能留下的矛盾。但产物对“它此前说过什么”
+没有任何记忆，因此在某一轮被丢掉的内容，下一轮无法找回。
+
+在 14B 模型上，可观察到的结果是：一份按应用组织的\emph{静态}知识库，内容是在训练
+切分中观察到的 API 陷阱。这正是当可用的元层推理有限时，该设计会产出的具体形态：
+外层得到的不是一个决定“该检索什么”的机制，而是一份按所见应用索引的固定文档。
+
+还有一点观察决定了该如何读这个臂。我们的协议跑两轮迭代，这给外层恰好一次修订
+\texttt{SKILL.md} 的机会。它在两个基准上都没有使用这次机会：给定第 1 轮的历史与
+规则库，元智能体产出的第 2 轮 \texttt{SKILL.md} 与第 1 轮逐字节相同
+（\S\ref{sec:ablation}）。用于测试的产物，在 AppWorld 上是第 1 轮的那份；在 FiNER
+上则是在这份未改动的 \texttt{SKILL.md} 之下写出的第 2 轮规则库。因此在本文报告的
+这些运行中，\textbf{与 ACE 比较的 MCE 产物是在没有任何有效元层修订的情况下产生的}，
+这个臂最好被理解为一次由单一 \texttt{SKILL.md} 引导的全局重写。这描述的是在一次
+两轮运行、一个模型上发生了什么；它不是“外层回路在这个规模上不可能工作”的证据，
+这个问题我们在 \S\ref{sec:ablation} 再谈。
+
+尽管如此，MCE 直接检验了全局重写这一理念，并且我们与 ACE 的比较是对 ACE 主张的
+检验，而不是两个互不相关系统之间的比较。
+
+\subsection{RV-ACE：重放校验的增量演化}
+\label{sec:rvace}
+
+ACE 与 MCE 都把反馈回路中的一个环节留在未审视状态：没有任何一次更新在被保留之前
+被试过。ACE 的整理器写下一条规则，这条规则就留在那里；唯一的检查是轮次末的 dev
+分数——二十分之一个数字，标准误约十一点。冻结的产物说明了这允许了什么：ACE 的
+AppWorld 规则册里十八条规则全部带着 \texttt{helpful}$=$\texttt{harmful}$=0$，因为
+仅新增的整理器从不更新计数器，所以其中没有一条曾被评分检验过。ACE 的 FiNER 规则册
+写进了从单条训练样本中抄来的数值（\texttt{'150.0'}、\texttt{'2.5'}、\texttt{'4.5\%'}），
+这是记忆而不是规则。而 \S\ref{sec:ablation} 的整体重写消融用八分之一的字节保住了
+三个百分点的测试准确率，说明规则册里有很大一部分内容并不影响结果。RV-ACE 把缺失
+的验证环节补进 ACE，其他一概不改。
+
+贪心解码让这一步的归因变得廉价。用当前规则册 $P$ 和候选规则册 $P'$ 分别重放同一条
+训练条目，得到的轨迹只在这次更新上不同，因此该条目分数的变化由这次更新引起，而不是
+由某次采样引起。
+
+\paragraph{一次事务}
+对训练条目 $x$，ACE 的求解器、反思器与整理器照 \S\ref{sec:ace} 运行，提出 $P'$。
+被整理器的容量检查拒绝的提案，以及只改动反馈计数器的提案，都完全按 ACE 的方式处理。
+凡增加、修改或删除规则文本的提案，都必须按下列顺序通过三项检查
+（图~\ref{fig:gate}）。
+\begin{enumerate}
+  \item \textbf{反记忆过滤}（不调用模型）。若新规则或修改后的规则与来源查询共享
+        连续八个词，则该提案被拒绝；在 FiNER 上还有一条：若规则包含来源查询中带有
+        小数点或不少于三位数字的数值，同样拒绝。
+  \item \textbf{源项重放}。令 $s=r(x;P)$、$s'=r(x;P')$，当 $s<1$ 时必须 $s'>s$，
+        当 $s=1$ 时必须 $s'=1$：它必须修好产生它的那个条目，或者至少不把它弄坏。
+        在 FiNER 上 $r$ 是精确匹配。在 AppWorld 上 $r$ 是该任务单元测试的通过比例，
+        除任务成功外上限取 $0.999$，这样部分修复也能被记录；测试指标不受影响。
+  \item \textbf{回归重放}。以固定种子抽取至多 $k$ 条最近一次观测为已解出的其他
+        训练条目，其中任何一条都不得变差。在 FiNER 上，每条都在 $P$ 与 $P'$ 下
+        各重放一次（\emph{精确}模式）。在 AppWorld 上，一次重放就是完整的多步
+        回合，因此每条只在 $P'$ 下重放，并与它最近一次的观测比较（\emph{仅事后}
+        模式）；这把开销减半，同时把检查偏向于误拒。
+\end{enumerate}
+在 FiNER 上若某项检查失败，整理器可以重试一次。它会收到拒绝原因、源条目更新前后的
+分数、$P'$ 下的预测、被破坏的回归条目数以及违规规则的标识——全部是训练信息——并
+从 $P$ 出发重新提出提案。AppWorld 不允许重试，因为重试会给上游提示词增加一条消息，
+而上游提示词我们保持原样。失败的提案被整体回滚，反馈计数器也包括在内，这与 ACE
+处理容量拒绝时采用的原子语义一致；通过的提案被提交。无法完成验证的提案——重放没有
+返回可用答案，或整理器在有限次尝试中全部产出非法输出——同样不予提交。最后这条规则
+是在 FiNER 运行期间作为一条记录在案的修订加入的（附录~\ref{app:rv-record}）。每个
+轮次末的版本选择保持不变：每轮一个 dev 分数，严格取最优。
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+    font=\footnotesize,
+    >={Stealth[length=1.8mm,width=1.3mm]},
+    check/.style={draw=black!55, rounded corners=2pt, fill=black!4,
+                  align=left, text width=3.8cm, inner sep=4pt,
+                  minimum height=2.0cm, anchor=center},
+    arr/.style={->, draw=black!60, line width=0.5pt},
+    fail/.style={->, dashed, draw=black!55, line width=0.5pt},
+    lbl/.style={font=\scriptsize, inner sep=1.8pt, fill=white},
+  ]
+
+  \node[check] (F1) at (-4.8,0)
+    {\textbf{\textcircled{\scriptsize 1} 反记忆过滤}\\
+     {\scriptsize 不调用模型：若规则与来源查询共享连续八个词，或在 FiNER 上引用了
+      实例数值，则拒绝}};
+  \node[check] (F2) at (0,0)
+    {\textbf{\textcircled{\scriptsize 2} 源项重放}\\
+     {\scriptsize $s=r(x;P)$、$s'=r(x;P')$：$s<1$ 时必须修好 $x$，$s=1$ 时不得
+      弄坏它}};
+  \node[check] (F3) at (4.8,0)
+    {\textbf{\textcircled{\scriptsize 3} 回归重放}\\
+     {\scriptsize 重放至多 $k$ 条已解条目：任何一条都不得变差（FiNER 为
+      \emph{精确}模式，AppWorld 为\emph{仅事后}模式）}};
+
+  \draw[arr] (-8.4,0) -- (F1.west)
+    node[lbl,midway,above=1pt] {提案 $P'$};
+  \draw[arr] (F1) -- (F2) node[lbl,midway,above=1pt,font=\tiny] {通过};
+  \draw[arr] (F2) -- (F3) node[lbl,midway,above=1pt,font=\tiny] {通过};
+  \draw[arr] (F3.east) -- (8.4,0)
+    node[lbl,midway,above=1pt] {提交};
+
+  %% 任一检查失败都汇到同一条回滚路径
+  \draw[draw=black!55, line width=0.5pt] (-6.95,-1.75) -- (6.95,-1.75);
+  \draw[fail] (F1.south) -- (F1.south |- 0,-1.75);
+  \draw[fail] (F2.south) -- (F2.south |- 0,-1.75);
+  \draw[fail] (F3.south) -- (F3.south |- 0,-1.75);
+  \node[lbl] at (5.8,-1.75) {任一检查失败};
+
+  \node[draw=black!55, dashed, rounded corners=2pt, fill=black!4,
+        align=left, text width=11.8cm, inner sep=4pt] (RJ) at (0,-2.85)
+    {\textbf{拒绝}：整条提案被回滚，反馈计数器一并回滚；在 FiNER 上整理器可以重试
+     一次，此时它会收到拒绝原因以及更新前后的分数};
+  \draw[fail] (0,-1.75) -- (RJ.north);
+\end{tikzpicture}
+\caption{RV-ACE 插入在整理器提案 $P'$ 与已提交规则册之间的重放校验闸门。每一次改动
+内容的提案都必须按此顺序通过三项检查。第一项不调用模型。第二、三项会重放训练条目；
+由于解码是贪心的，被重放条目的分数是确定性的，因此该分数的变化由这次更新引起，
+而非由某次采样引起。任何一项检查失败，提案都被原子地回滚；同拒绝率的随机对照
+（\texttt{rv\_random}）跳过全部检查，按 RV-ACE 实际达到的接纳率提交，正是它把
+“选得准带来的增益”与“收得少带来的增益”区分开。}
+\label{fig:gate}
+\end{figure*}
+
+\paragraph{信息隔离}
+重放只使用训练条目，而在这些条目上 ACE 本来就读取金答案。dev 仍然每轮只暴露一个
+标量。重放轨迹从不展示给学习角色；它们只看到上面那份重试摘要。
+
+\paragraph{同拒绝率的随机接纳}
+一道拒绝掉半数更新的校验闸门，同时也让规则册变小，而变小本身可能因为与校验无关的
+原因而带来好处。因此对照臂 \texttt{rv\_random} 跳过过滤器与所有候选重放，以固定
+种子、按与 RV-ACE 实际达到的接纳率相等的概率，提交每一个改动内容的提案。若 RV-ACE
+胜过该臂，说明闸门挑出了更好的更新；若没有，则它相对 ACE 的任何优势都可由“接纳得
+更少”来解释。
+
+\begin{table}[t]
+  \centering
+  \caption{RV-ACE 参数，在任何运行之前即已固定。模型、解码、上下文、字节上限、
+  求解器提示词以及反思器与整理器提示词，均与对应的 ACE 条件相同。}
+  \label{tab:rv-params}
+  \small
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    参数 & FiNER & AppWorld \\
+    \midrule
+    轮次                       & 2       & 1 \\
+    回归条目数 $k$             & 8       & 2 \\
+    回归模式                   & 精确    & 仅事后 \\
+    整理器重试次数             & 1       & 0 \\
+    过滤跨度（词）             & 8       & 8 \\
+    实例数值过滤               & 开      & 关 \\
+    重放调用上限               & 6{,}000 & 100 \\
+    种子（回归、随机接纳）     & 20261201 & 20261201 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+表~\ref{tab:rv-params} 列出了这些参数。AppWorld 用更小的 $k$，因为每次重放都是
+一个完整回合；它关闭数值过滤，因为 AppWorld 查询中的数字多为任务参数而不是答案。
+相对原始 FiNER ACE 协议，只有三个预算上限被抬高以给重试留出空间（学习调用
+$320\rightarrow480$，证据读取 $60\rightarrow120$，墙钟时间 $8\rightarrow24$\,h），
+没有任何行为参数不同。
+
+实现上以子类方式继承冻结的 ACE 类而不修改它们，因此原研究记录的实现哈希不变。
+
+\subsection{知识产物格式}
+
+所有方法都产出一份纯文本产物（ACE 与 RV-ACE 为 \texttt{playbook.md}，MCE 为
+\texttt{rules.md}），在任务开始时注入求解器的上下文。保持纯文本有三个用处：产物
+之间大小可比，字节上限因而成为真正共同的约束；产物可被人审读，因此
+\S\ref{sec:discussion} 的失败分析可以直接引用它们；产物跨版本可 diff，冻结审计
+因而可行。
+
+\subsection{泄漏控制与冻结闸门}
+\label{sec:protocol}
+
+只有当测试表现是在方法从未见过的知识上测得时，harness 演化才有意义。我们的协议
+用结构来保证这一点，而不是靠叮嘱。
+
+\begin{enumerate}
+  \item \textbf{训练}切分是学习各阶段唯一可以读取的数据。
+  \item \textbf{dev} 切分用于版本选择。得分最高的产物按严格最优规则被选出，随后被
+        \emph{冻结}：不再允许任何编辑。
+  \item \textbf{测试}切分在冻结之后只评估一次。
+\end{enumerate}
+
+冻结会把产物的字节与选择决定一并记录下来，因此本文报告的每一个测试数字都能追溯到
+某一个具体的知识版本。此外，每次评测之前都会先做一次包含性检查：不得使用任何金
+答案会到达学习阶段的训练轨迹，任何评测用例的评分细则都完全排除在求解器上下文之外。
+
+冻结闸门并不能消除“dev 选择不可靠”的可能。正如 \S\ref{sec:discussion} 所示，在
+二十项的 dev 集上，选择本身在几个接近持平的产物之间已接近掷硬币。这个协议保证的
+是测试信息不会泄漏进选择；它并不保证选择是好的。

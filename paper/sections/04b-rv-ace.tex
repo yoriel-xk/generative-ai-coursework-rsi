@@ -236,18 +236,18 @@ its proposals, close to RV-ACE's 52.9\%.
 
 Three features of the table matter for the results that follow.
 
-\emph{The two content checks substitute for each other.} With the filter on, the
+\paragraph{The two content checks substitute for each other} With the filter on, the
 regression check is almost never binding (2 of 24 rejections). With the filter
 off it becomes the main reason for rejection (17 of 30): rules that carry text
 from one training item tend to break other items, and the regression check then
 catches them.
 
-\emph{The gate halves the playbook.} RV-ACE froze 11 rules in 5{,}421 bytes,
+\paragraph{The gate halves the playbook} RV-ACE froze 11 rules in 5{,}421 bytes,
 45\% of the cap and half of ACE's 10{,}882. Random admission at the same rate
 filled 99\% of the cap, so the smaller artefact comes from \emph{which} updates
 were kept rather than from how many.
 
-\emph{The filter removes instance values, within its stated scope.} We counted,
+\paragraph{The filter removes instance values, within its stated scope} We counted,
 in each frozen FiNER playbook, the numbers that the filter would flag (a decimal
 point or at least three digits). There are none in the three filtered arms,
 against 8 in ACE, 8 in the random arm, 13 in the no-filter arm and 34 in the
@@ -338,16 +338,16 @@ test the earlier conclusions on items they had not been drawn from
 (Table~\ref{tab:rv-ci}, ``Earlier''). Three readings from \S\ref{sec:ablation}
 change or sharpen.
 
-\emph{Knowledge injection replicates.} ACE and MCE exceed the baseline by 21.4
+\paragraph{Knowledge injection replicates} ACE and MCE exceed the baseline by 21.4
 and 16.6 points on \texttt{test\_ext}, with both intervals well above zero.
 
-\emph{Whole rewrite now costs accuracy measurably.} On the official test split
+\paragraph{Whole rewrite now costs accuracy measurably} On the official test split
 its loss of 3.0 points was within noise. On \texttt{test\_ext} it loses 9.6
 points ($[-15.5,-3.7]$), and 7.3 pooled ($[-12.2,-2.4]$), with 37 items lost
 against 16 gained. This is the first score-level evidence in this study for the
 context collapse that the whole-rewrite artefact already showed in its bytes.
 
-\emph{The reflector result persists.} The no-reflection artefact again scores
+\paragraph{The reflector result persists} The no-reflection artefact again scores
 above complete ACE ($+3.7$ on \texttt{test\_ext}, $+4.5$ pooled with a lower
 bound at zero). Its re-evaluation on the official test split repeated the two
 non-terminating items of \S\ref{sec:ablation}, and under the registered rule that

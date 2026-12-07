@@ -18,9 +18,24 @@
 %% 给断行留一点弹性，比逐处改写更能消除 overfull box；仍然逐页检查。
 \setlength{\emergencystretch}{2em}
 
+%% acmart 的 sigconf 会在每页页眉印 running head：外侧是长标题，内侧是作者名，
+%% 两栏宽度放不下，标题被折成两行挤在页角。本文不是期刊排版件，去掉页眉，
+%% 页码落到页脚居中（plain）。
+\AtBeginDocument{\pagestyle{plain}}
+
+%% \paragraph 默认是粗斜体，和正文里表示强调的 \emph 斜体混在一起，读起来分不清
+%% 哪一处是结构、哪一处是强调。统一成粗体正体：粗体只表示层级，斜体只表示强调。
+\makeatletter
+\renewcommand{\@parfont}{\normalfont\bfseries}
+\makeatother
+
 %% ---------- 宏包 ----------
 \usepackage{booktabs}   % 三线表
 \usepackage{graphicx}
+%% 框架图用 TikZ 画成矢量图：与正文同字体、同线宽，缩放不失真，
+%% 也不依赖外部绘图工具的导出设置。
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,fit,positioning,calc}
 %% acmart 已经通过 newtxmath 定义了 \Bbbk，直接加载 amssymb 会报
 %% "Command \Bbbk already defined"。先解除定义即可。
 \let\Bbbk\relax
@@ -49,18 +64,28 @@
 \title{Feedback-Driven Harness Evolution:\\ ACE, Meta-Level Context Engineering and a Pre-Registered Test of Replay Verification on FiNER and AppWorld}
 
 %% 成员贡献与 AI 使用声明见文末 acks；内容按仓库提交记录与文档推断，需两位作者核对。
-%% 作者：李鑫煜、林家苏，厦门大学；按作者要求不填邮箱。
+%% 作者：李鑫煜、林家苏，厦门大学；按作者要求不填邮箱，署名处也不印城市与国家。
 \author{Xinyu Li}
 \affiliation{%
-  \institution{Xiamen University}
-  \city{Xiamen}
-  \country{China}}
+  \institution{Xiamen University}}
 
 \author{Jiasu Lin}
 \affiliation{%
-  \institution{Xiamen University}
-  \city{Xiamen}
-  \country{China}}
+  \institution{Xiamen University}}
+
+%% acmart 在 \maketitle 处强制检查每个 \affiliation 是否带 \country，缺了就直接报
+%% "No country present for an affiliation" 并中止编译。署名只写机构是作者的要求，
+%% 因此把这条检查里与国家有关的一项去掉；机构缺失仍然只报警告。
+\makeatletter
+\def\@ACM@checkaffil{%
+  \if@ACM@instpresent\else
+  \ClassWarningNoLine{\@classname}{No institution present for an affiliation}%
+  \fi
+  \if@ACM@citypresent\else
+  \ClassWarningNoLine{\@classname}{No city present for an affiliation}%
+  \fi
+}
+\makeatother
 
 %% 关键词：CCS 概念在课程作业中非必需，补上更完整
 \keywords{recursive self-improvement, agent self-evolution, context engineering,

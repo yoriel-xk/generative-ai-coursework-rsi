@@ -1,0 +1,201 @@
+\section{可复现性细节}
+\label{app:repro}
+
+\subsection{完整成绩单}
+
+\begin{table}[h]
+  \centering
+  \caption{AppWorld 第一阶段 dev 结果（30 个任务 / 10 个场景）以及被选中冻结的产物。}
+  \label{tab:dev-stage1}
+  \small
+  \setlength{\tabcolsep}{3pt}%
+  \begin{tabular}{@{}lccccl@{}}
+    \toprule
+    方法 & TGC & SGC & 配对 & 冻结 & 产物 \\
+    \midrule
+    基线 & 33.3 & 10.0 & --- & 空 & --- \\
+    ACE  & 50.0 & 40.0 & $+5/-0$ & epoch 1 & 18 条，5{,}605 B \\
+    MCE  & 50.0 & 30.0 & $+5/-0$ & iter 1  & \texttt{rules.md}，4{,}048 B \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+两种方法在 dev 上都新增五个任务、不损失任何任务（表~\ref{tab:dev-stage1}）。在选择
+数据上零回归，这是一个比它看上去更弱的结果：dev 也正是用来挑选产物的那个切分，因此
+一个在 dev 上退化的产物根本不会被选中。
+
+\subsection{提示词模板}
+
+每个方法都是在同一个求解器之上的一组提示词流水线。求解器提示词是基准的官方表述，
+知识产物通过单一的 \texttt{render(query)} 接口作为前缀插入，因此任何方法都不能靠
+替换成更好的求解器提示词来获益。
+FiNER 上的 ACE 反思器与整理器提示词是为本研究撰写的，它们共享一套结构：反思器收到
+训练查询、求解器轨迹与金答案，返回一段诊断性反思；整理器收到这段反思连同当前规则册，
+按下面的模式输出一份有界的操作列表，每批最多二十条：
+
+\begin{lstlisting}
+Return JSON {"operations":[{"op":"add","section":"...","content":"..."},
+{"op":"update","id":"existing-id","content":"..."},
+{"op":"remove","id":"existing-id"}]}
+\end{lstlisting}
+
+若某一批次的操作违反该模式、超过二十条上限，或把规则册推过 12{,}000 字节，整批被
+拒绝、规则册保持不变；运行继续处理下一个条目，而不是把部分应用的更新截断。
+
+在 AppWorld 上，ACE 的反思器与整理器提示词不是我们写的。它们逐字取自官方发布的
+\texttt{ace-appworld} 实现，并附有逐文件的 SHA-256，因为发布版本使用的是仅新增的
+整理器，而我们希望那个臂代表已发表的系统，而不是我们对它的解读。
+
+\subsection{知识产物样例}
+
+\S\ref{sec:discussion} 所作的对比可以对着冻结产物核实，因此我们逐字给出两种形态。
+
+一条 ACE 规则，其中被点名的 API 携带一段内嵌流程：
+\begin{quote}
+\raggedright\footnotesize\ttfamily
+When retrieving paginated data from the \texttt{show\_transactions} API, use a
+\texttt{while True} loop with a check for empty results to ensure all pages are
+processed, rather than using a fixed \texttt{max\_pages} limit.
+\end{quote}
+
+一条 MCE 规则，它是某个应用的参考资料：
+\begin{quote}
+\raggedright\footnotesize\ttfamily
+Use \texttt{apis.venmo.login(username='email', password='password')} to obtain an
+access token. Ensure the username is the email address and the password is
+retrieved from \texttt{apis.supervisor.show\_account\_passwords()}.
+\end{quote}
+
+两条都正确。只有第一条陈述了求解器可以应用到训练中未出现过的应用上的东西，而正是
+规则所携带内容的这种差别——而不是应用名有没有出现——被 \S\ref{sec:discussion} 认作
+挑战切分分歧的原因。
+
+\subsection{产物大小}
+
+\begin{table}[h]
+  \centering
+  \caption{冻结产物大小与 12{,}000 字节上限的对比。}
+  \label{tab:sizes}
+  \small
+  \begin{tabular}{@{}llrr@{}}
+    \toprule
+    基准 & 条件 & 字节 & 占上限 \\
+    \midrule
+    FiNER    & 基线                    & 0      & 0\% \\
+    FiNER    & ACE                     & 10{,}882 & 91\% \\
+    FiNER    & ACE，无反思             & 11{,}968 & 99.7\% \\
+    FiNER    & ACE，整体重写           & 1{,}251  & 10\% \\
+    FiNER    & MCE（\texttt{rules.md}）& 4{,}503  & 38\% \\
+    FiNER    & RV-ACE                  & 5{,}421  & 45\% \\
+    FiNER    & RV-ACE，无回归          & 8{,}212  & 68\% \\
+    FiNER    & RV-ACE，无重试          & 5{,}713  & 48\% \\
+    FiNER    & RV-ACE，无过滤          & 8{,}004  & 67\% \\
+    FiNER    & 同率随机                & 11{,}879 & 99\% \\
+    AppWorld & ACE                     & 5{,}605  & 47\% \\
+    AppWorld & RV-ACE                  & 3{,}843  & 32\% \\
+    AppWorld & MCE（\texttt{rules.md}）& 4{,}048  & 34\% \\
+    AppWorld & MCE（\texttt{SKILL.md}）& 3{,}100  & 26\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+表~\ref{tab:sizes} 是正文中两项主张的依据。ACE 的 FiNER 规则册逼近天花板，因此在
+那里这个上限是一个起作用的约束；整体重写臂保留了完整系统文本的八分之一，这就是
+\S\ref{sec:ablation} 所用的产物层面证据。
+
+在 AppWorld 上，两个臂都没有逼近上限。这对解读很重要：挑战切分的分歧不能用“某个
+方法预算耗尽”来解释，因为两个方法都没有用掉一半以上。
+
+\subsection{统计程序}
+
+FiNER 区间是条目上的配对百分位 bootstrap 区间，10{,}000 次重采样，种子
+\texttt{20261123}，在同时产出 $+A/-B$ 转移计数的逐条目正确性向量上计算。条目按构造
+互相独立，因此条目层面重采样是恰当的。RV-ACE 分析把同样的程序、同样的种子应用到
+\texttt{test\_ext} 与合并的 287 个条目上，其中官方测试条目与 \texttt{test\_ext}
+条目分开建键；它的实现由一个单元测试与前文各表背后的实现做了逐位比对。
+
+AppWorld 区间是场景上的配对百分位 bootstrap 区间，20{,}000 次重采样，同样的种子。
+在场景层面而不是任务层面重采样，尊重了构成一个场景的三个任务之间的依赖；把相连
+任务当作独立会低估区间宽度。场景计数很小——每个切分二十五个——所以区间按构造就宽，
+这正是 AppWorld 的效应被报告为方向性而非确立的原因。
+
+所有区间都是探索性的，未做多重比较校正，如 \S\ref{sec:stats} 所述。
+
+图~\ref{fig:finer} 与图~\ref{fig:appworld} 由 \texttt{figures/make\_figures.py} 从
+已发布的结果文件直接生成。脚本从逐任务的 AppWorld 记录重算 TGC、SGC 与超时计数，
+若任何重算值与官方汇总或本文表格不符，则拒绝出图。
+
+\subsection{硬件与运行时长}
+
+所有推理都在本地两块 GPU 上运行，一块 NVIDIA A100 80GB PCIe 与一块 NVIDIA A800
+80GB PCIe，BF16 精度，使用 PyTorch 的缩放点积注意力。权重被冻结，并以哈希
+\path{40c069824f4251a91eefaf281ebe4c544efd3e18} 标识（Qwen3-14B）。上下文限制为
+40{,}960 个 token，每次请求最多生成 4{,}096 个 token，贪心解码，
+\texttt{temperature}=0、\texttt{top\_p}=1、种子 42，并在 token 层面通过抑制两个思考
+定界符关闭思考模式，使任何思维链都不会进入答案或训练反馈。
+
+AppWorld 评估按整场景分片到两块 GPU 上（第一块十三个场景，第二块十二个），而不是
+按任务分片，因为一个场景内的任务共享状态。三臂 AppWorld 研究共 15{,}587 次生成与
+148{,}529{,}193 个 token，没有失败或无法归账的请求。RV-ACE 臂另外增加 5{,}344 次
+请求与 48{,}811{,}406 个 token（第一阶段：1{,}807 次与 15{,}087{,}574；第二阶段：
+3{,}537 次与 33{,}723{,}832），RV-ACE 的 FiNER 研究为 6{,}386 次请求与
+20{,}823{,}924 个 token（五个新臂的训练：3{,}229 次与 10{,}832{,}242；十一份产物
+在两个测试集上的评估：3{,}157 次与 9{,}991{,}682）。
+
+有一项稳健性措施值得记录。AppWorld 轨迹偶尔会产出一步输出，大到溢出 40K 窗口。一个
+确定性防护只在这种情况下做截断，保留系统提示词、少样本示例与冻结的知识产物不动，并
+显式标注被省略的历史。它在挑战切分上对基线触发 8 次，对 ACE 触发 3 次，对 MCE 触发
+0 次。这种不对称是局限而不是便利：基线承受的上下文压力比与之比较的方法更大。已发布
+的 RV-ACE 结果文件没有记录该防护在 RV-ACE 第二阶段评估期间触发了多少次。
+
+\subsection{披露：与更早一次运行的测试集重叠}
+
+150 个 AppWorld 测试任务中有 18 个（每个切分 9 个）曾在同一研究更早的一次、配置不同的
+运行中被评估过，它们的结果在本文产物冻结之前就已为人所知。没有针对这些结果调整任何
+超参数、提示词或规则集，冻结产物也与训练遍所产出的逐字节相同；但读者应把这 18 个任务
+视为不完全盲的，我们在这里而不是在正文中记录这处重叠，因为它不影响任何已报告的数字。
+RV-ACE 的 AppWorld 臂在同一批 150 个任务上评估，同样带有这一保留。
+
+\subsection{RV-ACE 运行记录}
+\label{app:rv-record}
+
+\paragraph{预登记} RV-ACE 方案——各臂、表~\ref{tab:rv-params} 的参数、假设、统计
+方法、go/no-go 区间以及报告规则——于 2026 年 12 月 1 日 06:16 UTC 提交进项目仓库。
+锁定条目列表、\texttt{test\_ext} 标识符与代码哈希的 FiNER 方案文件在同日 06:45 UTC
+写成（摘要 \texttt{5f45914f}\ldots）。五个 FiNER 臂的冻结壁垒于 12 月 2 日 07:33 UTC
+写成，早于任何测试评估。
+
+\paragraph{修订 1（FiNER）} 无过滤臂的三个训练条目在登记代码下以失败记录告终：一个
+是回归重放循环到 4{,}096 token 输出上限，两个是整理器在编辑一本被压缩成单条
+7{,}933 字节规则的规则册时，两次提出了超过单条规则 8{,}000 字节上限的规则。该修订
+加入一条规则：无法完成验证的提案被拒绝并回滚，不可用的重放结果被缓存，使续跑时做出
+相同的决策。它于 12 月 2 日 06:07 UTC 记录，早于冻结壁垒。方案文件未被改动；一份
+单独的修订记录保存了两个被改文件（闸门模块与 FiNER 运行器）改动前后的 SHA-256。修复
+只把三条失败记录挪到一旁，在修订后的代码下重跑了那些条目，保留其余每一条记录；三条
+全部变成“拒绝—未验证”。它们之后的条目已经在登记代码下做出决策并保留那些决策，因此
+这一个臂混用了两个版本。冻结之前的审计对全部五个臂核对了：规则册链条未被断开；每条
+记录都有一份提交摘要与之相符的决策文件；没有残留的失败记录。对另外四个臂，审计还确认
+没有失败或被取代的记录、没有采纳的修订、没有“拒绝—未验证”的决策，因此它们的轨迹
+就是登记代码的轨迹。
+
+\paragraph{AppWorld 重启} 第一次第一阶段运行在第三个训练任务上停住，因为反思器的
+单消息输入超过了输入上限。做了两处改动，都限于 AppWorld 运行器，因此闸门模块与
+FiNER 代码、也就是 FiNER 修订中的那些哈希，都没有变化。第一处是只针对溢出情况的
+裁剪器，作用于反思器与整理器的单条消息：它让提示词模板、任务、参考解、测试报告、
+规则册与反思逐字节不变，只缩短追加的求解器对话，先省略较旧的输出、最后丢弃最旧的
+轮次；装得下的消息原样发送。第二处把修订 1 的规则扩展到反思器与整理器失败。第一阶段
+在一份新的方案文件（SHA-256 \texttt{d5cee00f}\ldots）下从空存储重启，假设与参数相同，
+它的产物于 12 月 2 日 10:03 UTC 冻结，早于其测试评估。两处改动在重启中都没有触发。
+根据运行摘要，被中断的那次运行拒绝了它前两个提案，而重启接受了第一个：在提议的规则册
+下重放 \texttt{afc0fce\_1}，把它的部分得分从 0.78 提高到 1.0。当没有任何角色失败时，
+重启后的运行器与被中断的那次执行完全相同的代码，而模型服务器一次只生成一个请求，
+因此代码改动与并发负载都不能解释这个差别。被中断那次运行的逐条目记录不在已发布文件中，
+我们尚未查明原因；为 RV-ACE 报告的每一个 AppWorld 数字都只来自重启。
+
+\paragraph{评估错误} 未返回可用答案的 FiNER 条目——全部都是循环到输出上限——记零分：
+RV-ACE 在官方条目 30 与 \texttt{test\_ext} 条目 \texttt{train:118}；无过滤臂在官方
+条目 27；无反思产物在官方条目 14 与 27，即 \S\ref{sec:ablation} 的那两个条目。条目 27
+在两本规则册下都会循环。
+
+\paragraph{已发布文件} 方案、修订与审计记录，冻结记录，每个训练条目一份决策记录，
+评估文件与分析，均随代码发布。

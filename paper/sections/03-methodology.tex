@@ -18,7 +18,60 @@ modified.
 The reward is external to the model, which is what makes the loop meaningful.
 A checker-based reward cannot be talked around by the solver, whereas an
 LLM-as-judge reward can be; on FiNER the checker is exact string match against a
-gold tag, and on AppWorld it is the benchmark's own unit tests.
+gold tag, and on AppWorld it is the benchmark's own unit tests. Figure~\ref{fig:loop}
+shows the resulting loop and the one stage at which the methods compared here
+differ.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+    font=\footnotesize,
+    >={Stealth[length=1.8mm,width=1.3mm]},
+    stage/.style={draw=black!55, rounded corners=2pt, fill=black!4,
+                  align=center, text width=4.5cm, inner sep=3.6pt,
+                  minimum height=1.3cm},
+    arr/.style={->, draw=black!60, line width=0.5pt},
+    lbl/.style={font=\scriptsize, inner sep=1.8pt, fill=white},
+  ]
+
+  %% 五个阶段构成闭环：playbook → solver → checker → reflector → update → playbook
+  \node[stage] (P) at (-5.5,0)
+    {\textbf{Playbook} $P$\\[-1pt]{\scriptsize plain text, injected at task start; $|P|\le 12{,}000$~B}};
+  \node[stage] (S) at (0,0)
+    {\textbf{Solver}\\{\scriptsize harness $h=(\text{prompt}, \text{tools}, P)$; one task per episode}};
+  \node[stage] (C) at (5.5,0)
+    {\textbf{Checker} (external)\\{\scriptsize FiNER: exact match; AppWorld: unit tests}};
+  \node[stage] (R) at (5.5,-2.4)
+    {\textbf{Reflector}\\{\scriptsize one atomic, reusable rule per failure}};
+  \node[stage] (U) at (0,-2.4)
+    {\textbf{Update rule}\\[-1pt]{\scriptsize ACE: $P'=P\oplus\Delta$ \quad MCE: $P'=f(D_{\text{train}})$}};
+
+  \draw[arr] (P) -- (S) node[lbl,midway] {inject};
+  \draw[arr] (S) -- (C) node[lbl,midway] {$\tau$, $r(\tau)$};
+  \draw[arr] (C) -- (R) node[lbl,midway,right] {$r(\tau)$};
+  \draw[arr] (R) -- (U) node[lbl,midway] {lessons};
+  \draw[arr] (U.south west) -- (P.south)
+    node[lbl,midway,below] {$P'$};
+
+  %% 冻结范围：模型权重、解码、预算都不动
+  \node[draw=black!35, dashed, rounded corners=3pt, fit=(P)(S)(C)(R)(U),
+        inner sep=7pt,
+        label={[font=\scriptsize, fill=white, inner sep=1.5pt]above:
+               frozen: weights, decoding and byte cap are never updated}] {};
+\end{tikzpicture}
+\caption{The harness-evolution loop shared by all systems compared here. A frozen
+model solves each task under a harness $h$ consisting of a prompt, a tool
+interface and a plain-text artefact $P$ injected at task start; the benchmark's
+own checker returns $r(\tau)\in[0,1]$; a reflector turns failures into atomic
+lessons, and an update rule merges them into $P$. Only $P$ changes, and no test
+item is read by any stage. The two families differ only in the update rule: ACE
+files each lesson as an incremental delta and lets earlier entries survive,
+whereas MCE regenerates the whole artefact from the training set on every pass
+and keeps no memory of what it dropped. RV-ACE keeps ACE's update rule and
+inserts a verification gate between the update and the commit
+(Figure~\ref{fig:gate}).}
+\label{fig:loop}
+\end{figure*}
 
 \subsection{Controlled Base Configuration}
 
@@ -167,7 +220,8 @@ is caused by the update and not by a sampling draw.
 curator run exactly as in \S\ref{sec:ace} and propose $P'$. A proposal that the
 curator's capacity check rejects, and a proposal that changes only feedback
 counters, are handled exactly as in ACE. Every proposal that adds, edits or
-removes rule text must pass three checks, in this order.
+removes rule text must pass three checks, in this order
+(Figure~\ref{fig:gate}).
 \begin{enumerate}
   \item \textbf{Anti-memorisation filter} (no model call). A new or edited rule is
         rejected if it shares a span of eight consecutive words with the source
@@ -200,6 +254,66 @@ a curator whose bounded attempts all produce invalid output---is not committed
 either. That last rule was added during the FiNER run as a recorded amendment
 (Appendix~\ref{app:rv-record}). Version selection at the end of each epoch is
 unchanged: one dev score per epoch, strict-best.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+    font=\footnotesize,
+    >={Stealth[length=1.8mm,width=1.3mm]},
+    check/.style={draw=black!55, rounded corners=2pt, fill=black!4,
+                  align=left, text width=3.8cm, inner sep=4pt,
+                  minimum height=2.0cm, anchor=center},
+    arr/.style={->, draw=black!60, line width=0.5pt},
+    fail/.style={->, dashed, draw=black!55, line width=0.5pt},
+    lbl/.style={font=\scriptsize, inner sep=1.8pt, fill=white},
+  ]
+
+  \node[check] (F1) at (-4.8,0)
+    {\textbf{\textcircled{\scriptsize 1} Anti-memorisation filter}\\
+     {\scriptsize no model call: reject a rule that shares eight
+      consecutive words with the source query, or, on FiNER, that quotes an
+      instance number}};
+  \node[check] (F2) at (0,0)
+    {\textbf{\textcircled{\scriptsize 2} Source replay}\\
+     {\scriptsize $s=r(x;P)$, $s'=r(x;P')$: the update must repair $x$ when
+      $s<1$, and must not break it when $s=1$}};
+  \node[check] (F3) at (4.8,0)
+    {\textbf{\textcircled{\scriptsize 3} Regression replay}\\
+     {\scriptsize up to $k$ solved items replayed: none may get worse
+      (\emph{exact} on FiNER, \emph{after-only} on AppWorld)}};
+
+  \draw[arr] (-8.4,0) -- (F1.west)
+    node[lbl,midway,above=1pt] {proposal $P'$};
+  \draw[arr] (F1) -- (F2) node[lbl,midway,above=1pt,font=	iny] {pass};
+  \draw[arr] (F2) -- (F3) node[lbl,midway,above=1pt,font=	iny] {pass};
+  \draw[arr] (F3.east) -- (8.4,0)
+    node[lbl,midway,above=1pt] {commit};
+
+  %% 任一检查失败都汇到同一条回滚路径
+  \draw[draw=black!55, line width=0.5pt] (-6.95,-1.75) -- (6.95,-1.75);
+  \draw[fail] (F1.south) -- (F1.south |- 0,-1.75);
+  \draw[fail] (F2.south) -- (F2.south |- 0,-1.75);
+  \draw[fail] (F3.south) -- (F3.south |- 0,-1.75);
+  \node[lbl] at (5.8,-1.75) {any check fails};
+
+  \node[draw=black!55, dashed, rounded corners=2pt, fill=black!4,
+        align=left, text width=11.8cm, inner sep=4pt] (RJ) at (0,-2.85)
+    {\textbf{reject}: the proposal is rolled back as a whole, feedback counters
+     included; on FiNER the curator may retry once, receiving the rejection
+     reason and the scores before and after};
+  \draw[fail] (0,-1.75) -- (RJ.north);
+\end{tikzpicture}
+\caption{The replay-verification gate that RV-ACE inserts between the curator's
+proposal $P'$ and the committed playbook. Every content-changing proposal passes
+the three checks in this order. The first needs no model call. The second and
+third replay training items, and because decoding is greedy a replayed item's
+score is deterministic, so a change in that score is caused by the update rather
+than by a sampling draw. A proposal that fails any check is rolled back
+atomically; the matched-rate control (\texttt{rv\_random}) skips every check and
+commits at the acceptance rate RV-ACE actually reached, which is what separates a
+gain from \emph{which} updates are kept from a gain from keeping fewer of them.}
+\label{fig:gate}
+\end{figure*}
 
 \paragraph{Information isolation.} Replays use training items only, on which ACE
 already reads gold answers. Dev still exposes one scalar per epoch. Replay

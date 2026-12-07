@@ -3,14 +3,12 @@
 
 \subsection{Reading the Results}
 
-\paragraph{Abstraction in degree, not in kind}
-
 The challenge split is where the two philosophies diverge, and the divergence has
 a mechanical explanation rather than a statistical one. That explanation is
 available directly from the frozen artefacts, so we state it in counts rather
 than in adjectives.
 
-\emph{What ACE actually retained.}
+\paragraph{What ACE retained}
 ACE's AppWorld playbook holds eighteen rules in 5{,}605 bytes. We classified
 each rule by whether it names a specific application or a specific API method:
 fourteen do. The playbook is therefore \emph{not} a set of application-free
@@ -24,7 +22,7 @@ file rule names \texttt{show\_file} but instructs it to ``verify the format of
 the \texttt{content} field \ldots before attempting to parse it''. ACE produces
 application-named rules with a procedure embedded inside them.
 
-\emph{What MCE retained instead.}
+\paragraph{What MCE retained instead}
 MCE's artefact is organised the other way round, and its explicit structure makes
 the measurement exact. Its \texttt{rules.md} is divided into four sections whose
 byte shares are 38.2\% Venmo, 18.1\% Phone, 18.2\% File System and 24.5\% a
@@ -42,7 +40,7 @@ procedural content still applies, and its application-named content is inert
 without being actively misleading. MCE's playbook has almost no such content, so
 on an unseen application nearly all of its bytes are at best useless.
 
-\emph{Displacement, quantified.}
+\paragraph{Displacement, quantified}
 The share matters because the artefact occupies a fixed context budget. A rule
 about a Venmo endpoint consumes bytes that could have carried a general rule
 about guarding return values, and for MCE three-quarters of those bytes are
@@ -68,13 +66,11 @@ tested directly. The evidence grading below states what would be required to tes
 it.
 
 \paragraph{What the ablations establish}
-
 The three ablations support different strengths of claim, and it is worth
 separating them because an artefact-level fact, a single observation and a point
 estimate with an interval are different kinds of evidence.
 
-\emph{Observed in this run, not generalisable: the meta-level loop made no
-effective revision.}
+\paragraph{Observed in this run, not generalisable}
 On both benchmarks the meta-agent's round-2 \texttt{SKILL.md} is byte-identical
 to its round-1 output. On AppWorld the complete arm's two skills can be compared
 directly; on FiNER both MCE arms selected their round-2 artefact, and the
@@ -84,8 +80,7 @@ cover a single revision opportunity. The defensible claim is that the meta-agent
 made no revision in this run. Whether the outer loop can operate at 14B over a
 longer horizon is untested here.
 
-\emph{Established at the artefact level, supported at the score level:
-incremental merge retains far more knowledge than whole rewrite.}
+\paragraph{Supported: incremental merge retains more}
 The whole-rewrite playbook is 1{,}251 bytes against the complete system's
 10{,}882, so the collapse is a measured fact rather than an inference from a
 score: the update rule alone decides whether 88.5\% of the retained knowledge
@@ -95,7 +90,7 @@ interval of $[-12.0,+5.0]$; on the 187 items of the second held-out set it is
 (\S\ref{sec:rv-earlier}). The score-level claim is now supported, though still
 exploratory and uncorrected.
 
-\emph{Not supported: the Reflector is necessary.}
+\paragraph{Not supported: the Reflector is necessary}
 The no-reflection condition \emph{improves} accuracy by 6 pp on its
 supplementary score, and by between 6 and 8 pp on any completion of its original
 run; on the second held-out set it is again ahead, by 3.7 pp, and by 4.5 pp
@@ -107,46 +102,43 @@ reader should treat the role decomposition as a modelling choice that the
 evidence does not adjudicate.
 
 \paragraph{The reflector's contribution is not established}
-
 The no-reflection result deserves separate discussion because it is the one
 finding that runs against the paper's own framing, and the temptation to explain
-it away should be resisted.
+it away should be resisted. Four readings are available, and the data distinguish
+between them only partially.
 
-Four readings are available, and the data distinguish between them only
-partially.
-
-\emph{Reflection may be unnecessary at this task difficulty.} FiNER is a
-single-turn decision over a fixed label space. The reflector's job is to
-generalise a failure into a reusable rule; when the failure is ``predicted tag
+\paragraph{Unnecessary at this difficulty}
+FiNER is a single-turn decision over a fixed label space. The reflector's job is
+to generalise a failure into a reusable rule; when the failure is ``predicted tag
 $A$, correct tag $B$ on this entity'', the generalisation is nearly the identity
 map. Reading the gold answer and writing ``prefer $B$ over $A$ for this kind of
 entity'' is almost the whole of what reflection would have produced. On a task
 where failures are already self-explanatory, a separate abstraction stage adds
 cost without adding information.
 
-\emph{The comparison confounds removal with supervision.} Without the reflector,
-the curator sees the gold answer directly. That is a different information
-channel, not merely one fewer processing step. A design that removes the
-reflector while withholding the gold answer would isolate the role properly, and
-we did not run it.
+\paragraph{Removal is confounded with supervision}
+Without the reflector, the curator sees the gold answer directly. That is a
+different information channel, not merely one fewer processing step. A design
+that removes the reflector while withholding the gold answer would isolate the
+role properly, and we did not run it.
 
-\emph{The stability claim does not hold up.} Two non-terminating outputs in one
-hundred are offered as evidence that reflection improves output stability. Both
-items are counted as wrong in the supplementary 66.0, and the original run's
-complete score is bounded below by the same 66, so the no-reflection arm scores
-higher however those two items are treated. Two occurrences out of a hundred
-cannot support a rate claim in any case: the interval around a 2\% rate at
-$n=100$ spans roughly $[0.2\%,7\%]$.
+\paragraph{The stability claim does not hold}
+Two non-terminating outputs in one hundred are offered as evidence that
+reflection improves output stability. Both items are counted as wrong in the
+supplementary 66.0, and the original run's complete score is bounded below by the
+same 66, so the no-reflection arm scores higher however those two items are
+treated. Two occurrences out of a hundred cannot support a rate claim in any
+case: the interval around a 2\% rate at $n=100$ spans roughly $[0.2\%,7\%]$.
 
-\emph{The gain may be knowledge volume rather than the role change.} Without an
-abstraction stage the curator restates each training item more nearly verbatim,
-and the resulting playbook fills 99.7\% of the byte cap against 91\% for the
-complete system---roughly a kilobyte of additional injected knowledge. The
-whole-rewrite arm shows that volume is not the dominant factor in general: on
+\paragraph{Volume rather than the role change}
+Without an abstraction stage the curator restates each training item more nearly
+verbatim, and the resulting playbook fills 99.7\% of the byte cap against 91\%
+for the complete system---roughly a kilobyte of additional injected knowledge.
+The whole-rewrite arm shows that volume is not the dominant factor in general: on
 the official test split 23 of the 26 points of the baseline-to-ACE gain survive
 an 88.5\% reduction in bytes, and on the pooled 287 items about two-thirds do
-(15.7 of 23.0). But it does not exclude a volume contribution of a few points over so
-narrow a range of artefact sizes. Separating the two would need an arm that
+(15.7 of 23.0). But it does not exclude a volume contribution of a few points over
+so narrow a range of artefact sizes. Separating the two would need an arm that
 removes reflection while holding the byte count fixed, which we did not run.
 
 The honest summary is that our evidence does not show the Reflector helps and
@@ -157,7 +149,6 @@ pagination loop that terminates early---are exactly the kind that are not
 self-explanatory.
 
 \paragraph{Two confounded causes}
-
 We are careful about attribution, because the design does not support a
 single-cause explanation. MCE's failure on the challenge split has at least two
 candidate causes.
@@ -329,40 +320,37 @@ That is what makes its null result reportable as a result rather than as a
 failed attempt.
 
 \subsection{Limitations}
+\label{sec:limitations}
+
+Three limitations bound what these results support.
 
 \begin{itemize}
-  \item A single frozen model (Qwen3-14B). Whether the ordering of methods holds
-        at other scales is untested, and the capacity confound in
-        \S\ref{sec:discussion} cannot be resolved without a second model.
-  \item Small learning splits, especially AppWorld's twelve tasks. Absolute
-        numbers should not be read as estimates of what these methods achieve
-        with realistic training data.
-  \item Greedy decoding removes sampling variance but also removes the
-        exploration that repeated sampling would provide; a multi-sample variant
-        may behave differently, particularly for the timeout measure.
-  \item The ablation study was run on FiNER only, so it cannot test the transfer
-        mechanism; and on FiNER it is underpowered, with intervals wider than the
-        effects measured.
-  \item MCE was run for two iterations, which gives its meta-agent a single
-        revision opportunity. The observation that the meta-agent made no revision
-        covers that one opportunity and does not show that the
-        outer loop cannot work at this model scale.
-  \item The no-reflection score of 66.0 is a supplementary figure that includes
-        a post-test fallback for two items without an original answer; the
-        original complete score is undefined and bounded to $[66,68]$.
-  \item RV-ACE's parameters (the regression sample $k$, the eight-word filter
-        span, the number-filter scope, one retry) were fixed before the run and
-        never tuned. A null result at these settings does not show that replay
-        verification cannot help.
-  \item RV-ACE's FiNER run needed one recorded amendment, which changed the
-        code for the last three items of one arm, and its AppWorld stage~1 was
-        restarted after a code change made before any RV-ACE test evaluation
-        (Appendix~\ref{app:rv-record}).
-  \item The second held-out set is drawn from FiNER's training and dev pools and
-        is easier for the baseline than the official test split; evaluation
-        errors score zero by rule, and the retry ablation is sensitive to that
-        rule.
-  \item The AppWorld results are directional rather than statistically
-        established. On FiNER the comparisons against the baseline are
-        significant, and the registered RV-ACE hypotheses are not.
+  \item \textbf{One model, small training splits.} Every result comes from a
+        single frozen Qwen3-14B and from learning splits of 12 to 100 tasks, so
+        capacity and data are varied together and the confound of
+        \S\ref{sec:discussion} cannot be resolved; whether the ordering of methods
+        holds at other scales is untested, and no absolute number here is an
+        estimate of what these methods achieve with realistic training data.
+  \item \textbf{Measurement.} Greedy decoding removes sampling variance but also
+        the exploration repeated sampling would provide, particularly for the
+        timeout measure; the ablations ran on FiNER only and are underpowered,
+        with intervals wider than the effects measured; MCE was run for two
+        iterations, giving its meta-agent a single revision opportunity; the
+        no-reflection score of 66.0 is supplementary, adding a post-test fallback
+        for two items that have no original answer, with the original complete
+        score undefined and bounded to $[66,68]$; and the second held-out set is
+        drawn from FiNER's training and dev pools, is easier for the baseline than
+        the official test split, and scores evaluation errors as zero by rule,
+        which the retry ablation is sensitive to.
+  \item \textbf{Fixed verification settings.} RV-ACE's parameters (the regression
+        sample $k$, the eight-word filter span, the number-filter scope, one
+        retry) were fixed before the run and never tuned, so a null result at
+        these settings does not show that replay verification cannot help; the
+        FiNER run needed one recorded amendment for the last three items of one
+        arm, and AppWorld's stage~1 was restarted after a code change made before
+        any test evaluation (Appendix~\ref{app:rv-record}). On FiNER the
+        comparisons against the baseline are significant while the pre-registered
+        RV-ACE hypotheses are not, and the AppWorld comparisons are directional
+        rather than statistically established; a reader should not average these
+        into a single verdict.
 \end{itemize}
