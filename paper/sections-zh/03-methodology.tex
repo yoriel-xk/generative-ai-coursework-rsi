@@ -20,27 +20,42 @@ AppWorld 上是基准自带的单元测试。图~\ref{fig:loop} 给出了由此�
 
 \begin{figure*}[t]
 \centering
-\begin{tikzpicture}[
+  %% 配色沿用结果图的调色板：蓝=ACE、橙=MCE、绿=RV-ACE。框图里另用石板灰、
+  %% 紫、琥珀区分这几个共享阶段，三族方法的颜色只出现在写明方法名的地方。
+  \providecolor{figink}{HTML}{2F3A45}
+  \providecolor{figslate}{HTML}{6E7883}
+  \providecolor{fillslate}{HTML}{EEF1F4}
+  \providecolor{figblue}{HTML}{2A78D6}
+  \providecolor{fillblue}{HTML}{DCE9FA}
+  \providecolor{figorange}{HTML}{EB6834}
+  \providecolor{figviolet}{HTML}{5B4B9A}
+  \providecolor{fillviolet}{HTML}{EBE7F6}
+  \providecolor{figamber}{HTML}{B9821A}
+  \providecolor{fillamber}{HTML}{FAF1DC}
+  \begin{tikzpicture}[
     font=\footnotesize,
     >={Stealth[length=1.8mm,width=1.3mm]},
-    stage/.style={draw=black!55, rounded corners=2pt, fill=black!4,
-                  align=center, text width=4.6cm, inner sep=3.6pt,
-                  minimum height=1.3cm},
-    arr/.style={->, draw=black!60, line width=0.5pt},
-    lbl/.style={font=\scriptsize, inner sep=1.8pt, fill=white},
+    stage/.style={draw=figslate, fill=fillslate, line width=0.5pt,
+                  rounded corners=2.5pt, align=center, text width=4.6cm,
+                  inner sep=3.6pt, minimum height=1.3cm},
+    arr/.style={->, draw=figink, line width=0.6pt},
+    lbl/.style={font=\scriptsize, inner sep=1.8pt, fill=white, text=black},
   ]
 
   %% 五个阶段构成闭环：规则册 → 求解器 → 检查器 → 反思器 → 更新规则 → 规则册
   \node[stage] (P) at (-5.6,0)
     {\textbf{规则册} $P$\\[-1pt]{\scriptsize 纯文本，任务开始时注入；$|P|\le 12{,}000$~B}};
-  \node[stage] (S) at (0,0)
+  \node[stage, draw=figblue, fill=fillblue] (S) at (0,0)
     {\textbf{求解器}\\{\scriptsize harness $h=(\text{提示词}, \text{工具}, P)$；每回合一个任务}};
-  \node[stage] (C) at (5.6,0)
+  \node[stage, draw=figviolet, fill=fillviolet] (C) at (5.6,0)
     {\textbf{检查器}（外部）\\{\scriptsize FiNER：精确匹配；AppWorld：单元测试}};
-  \node[stage] (R) at (5.6,-2.5)
+  \node[stage, draw=figamber, fill=fillamber] (R) at (5.6,-2.5)
     {\textbf{反思器}\\{\scriptsize 每次失败提炼一条原子、可复用的规则}};
-  \node[stage] (U) at (0,-2.5)
-    {\textbf{更新规则}\\[-1pt]{\scriptsize ACE：$P'=P\oplus\Delta$ \quad MCE：$P'=f(D_{\text{train}})$}};
+  %% 更新规则是两族方法唯一不同的环节，边框加粗以示区别；
+  %% 框内两条公式分别用 ACE、MCE 的颜色。
+  \node[stage, draw=figink, line width=1pt] (U) at (0,-2.5)
+    {\textbf{更新规则}\\[-1pt]{\scriptsize\textcolor{figblue}{ACE：$P'=P\oplus\Delta$}
+       \quad\textcolor{figorange}{MCE：$P'=f(D_{\text{train}})$}}};
 
   \draw[arr] (P) -- (S) node[lbl,midway] {注入};
   \draw[arr] (S) -- (C) node[lbl,midway] {$\tau$、$r(\tau)$};
@@ -50,7 +65,7 @@ AppWorld 上是基准自带的单元测试。图~\ref{fig:loop} 给出了由此�
     node[lbl,midway,below] {$P'$};
 
   %% 冻结范围：模型权重、解码、预算都不动
-  \node[draw=black!35, dashed, rounded corners=3pt, fit=(P)(S)(C)(R)(U),
+  \node[draw=figslate!70, dashed, rounded corners=3pt, fit=(P)(S)(C)(R)(U),
         inner sep=7pt,
         label={[font=\scriptsize, fill=white, inner sep=1.5pt]above:
                冻结：权重、解码方式与知识预算都不更新}] {};
@@ -207,15 +222,24 @@ AppWorld 规则册里十八条规则全部带着 \texttt{helpful}$=$\texttt{harm
 
 \begin{figure*}[t]
 \centering
-\begin{tikzpicture}[
+  %% 闸门是 RV-ACE 自己的机制，因此用 RV-ACE 的绿色；失败路径用状态红，
+  %% 与三族方法的蓝/橙/绿互不混淆。
+  \providecolor{figink}{HTML}{2F3A45}
+  \providecolor{figgreen}{HTML}{1BAF7A}
+  \providecolor{fillgreen}{HTML}{E0F4EC}
+  \providecolor{figred}{HTML}{A8322A}
+  \providecolor{fillred}{HTML}{F7E6E4}
+  \begin{tikzpicture}[
     font=\footnotesize,
     >={Stealth[length=1.8mm,width=1.3mm]},
-    check/.style={draw=black!55, rounded corners=2pt, fill=black!4,
+    check/.style={draw=figgreen, fill=fillgreen, line width=0.6pt,
+                  rounded corners=2.5pt,
                   align=left, text width=3.8cm, inner sep=4pt,
                   minimum height=2.0cm, anchor=center},
-    arr/.style={->, draw=black!60, line width=0.5pt},
-    fail/.style={->, dashed, draw=black!55, line width=0.5pt},
-    lbl/.style={font=\scriptsize, inner sep=1.8pt, fill=white},
+    arr/.style={->, draw=figink, line width=0.6pt},
+    pass/.style={->, draw=figgreen, line width=0.9pt},
+    fail/.style={->, dashed, draw=figred, line width=0.6pt},
+    lbl/.style={font=\scriptsize, inner sep=1.8pt, fill=white, text=black},
   ]
 
   \node[check] (F1) at (-4.8,0)
@@ -233,20 +257,20 @@ AppWorld 规则册里十八条规则全部带着 \texttt{helpful}$=$\texttt{harm
 
   \draw[arr] (-8.4,0) -- (F1.west)
     node[lbl,midway,above=1pt] {提案 $P'$};
-  \draw[arr] (F1) -- (F2) node[lbl,midway,above=1pt,font=\tiny] {通过};
-  \draw[arr] (F2) -- (F3) node[lbl,midway,above=1pt,font=\tiny] {通过};
-  \draw[arr] (F3.east) -- (8.4,0)
+  \draw[pass] (F1) -- (F2) node[lbl,midway,above=1pt,font=\tiny] {通过};
+  \draw[pass] (F2) -- (F3) node[lbl,midway,above=1pt,font=\tiny] {通过};
+  \draw[pass] (F3.east) -- (8.4,0)
     node[lbl,midway,above=1pt] {提交};
 
   %% 任一检查失败都汇到同一条回滚路径
-  \draw[draw=black!55, line width=0.5pt] (-6.95,-1.75) -- (6.95,-1.75);
+  \draw[draw=figred!70, line width=0.6pt] (-6.95,-1.75) -- (6.95,-1.75);
   \draw[fail] (F1.south) -- (F1.south |- 0,-1.75);
   \draw[fail] (F2.south) -- (F2.south |- 0,-1.75);
   \draw[fail] (F3.south) -- (F3.south |- 0,-1.75);
   \node[lbl] at (5.8,-1.75) {任一检查失败};
 
-  \node[draw=black!55, dashed, rounded corners=2pt, fill=black!4,
-        align=left, text width=11.8cm, inner sep=4pt] (RJ) at (0,-2.85)
+  \node[draw=figred, dashed, rounded corners=2.5pt, fill=fillred,
+        line width=0.6pt, align=left, text width=11.8cm, inner sep=4pt] (RJ) at (0,-2.85)
     {\textbf{拒绝}：整条提案被回滚，反馈计数器一并回滚；在 FiNER 上整理器可以重试
      一次，此时它会收到拒绝原因以及更新前后的分数};
   \draw[fail] (0,-1.75) -- (RJ.north);
